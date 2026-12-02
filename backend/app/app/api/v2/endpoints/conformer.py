@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import PlainTextResponse
 from typing import List, Any
 
@@ -6,7 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.api import deps
-from app.db.session import models
+from app.db.session import id_for_column, models
 from app import schemas, utils
 
 
@@ -70,9 +70,14 @@ def get_conformer_data(conformer_id: int | str, db: Session = Depends(deps.get_d
         WHERE conformer_id = :conformer_id
     """)
 
-    stmt = query.bindparams(conformer_id=conformer_id)
+    conformer_id = id_for_column("conformer", "conformer_id", conformer_id)
+    result = None
+    if conformer_id is not None:
+        stmt = query.bindparams(conformer_id=conformer_id)
+        result = db.execute(stmt).fetchone()
 
-    result = db.execute(stmt).fetchone()
+    if result is None:
+        raise HTTPException(status_code=404, detail="Conformer not found")
 
     # Hacky way to get each row as a dictionary.
     # do this to generalize for different data sets - column names may vary.

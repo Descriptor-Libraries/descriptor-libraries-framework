@@ -4,6 +4,14 @@ Major changes in each release of the Descriptor Libraries framework: the shared
 backend and frontend images that every library runs. Versions are
 `vYEAR.MONTH.PATCH`.
 
+## Unreleased
+
+### Fixed
+
+- API: `GET /molecules/{id}` and `GET /conformers/data/{id}` answer 404 for an
+  ID that does not exist, including one that cannot be an ID of the library
+  (text where the IDs are integers). They used to answer 500.
+
 ## v2026.11.2 (2026-11-24)
 
 ### Fixed

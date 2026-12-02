@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app import schemas
 from app.api import deps
-from app.db.session import models
+from app.db.session import id_for_column, models
 
 router = APIRouter()
 
@@ -404,11 +404,14 @@ def get_molecule_umap(
 def get_a_single_molecule(molecule_id: int | str, db: Session = Depends(deps.get_db)):
 
 
-    molecule = (
-        db.query(models.molecule)
-        .filter(models.molecule.molecule_id == molecule_id)
-        .one()
-    )
+    molecule_id = id_for_column("molecule", "molecule_id", molecule_id)
+    molecule = None
+    if molecule_id is not None:
+        molecule = (
+            db.query(models.molecule)
+            .filter(models.molecule.molecule_id == molecule_id)
+            .first()
+        )
 
     if not molecule:
         raise HTTPException(status_code=404, detail="Molecule not found")

@@ -78,10 +78,12 @@ def test_get_molecule_smiles(lib):
     assert lib.get(f"/molecules/{lib.id(4)}").json()["smiles"] == ARYL_4_STORED
 
 
-@known_500
-@pytest.mark.parametrize("missing", ["aryl-999", "999", "nope"])
+# 99999999999 does not fit an integer ID column.
+@pytest.mark.parametrize("missing", ["aryl-999", "999", "nope", "99999999999"])
 def test_get_missing_molecule_is_404(lib, missing):
-    assert lib.get(f"/molecules/{missing}").status_code == 404
+    r = lib.get(f"/molecules/{missing}")
+    assert r.status_code == 404
+    assert r.json() == {"detail": "Molecule not found"}
 
 
 # --- Data types ---------------------------------------------------------------
@@ -489,9 +491,11 @@ def test_conformer_unknown_format(lib):
     assert lib.get("/conformers/export/1.abc").text == "Not implemented yet"
 
 
-@known_500
-def test_missing_conformer_is_404(lib):
-    assert lib.get("/conformers/data/999").status_code == 404
+@pytest.mark.parametrize("missing", ["999", "nope", "99999999999"])
+def test_missing_conformer_is_404(lib, missing):
+    r = lib.get(f"/conformers/data/{missing}")
+    assert r.status_code == 404
+    assert r.json() == {"detail": "Conformer not found"}
 
 
 @known_500
