@@ -51,13 +51,28 @@ def _pandas_to_buffer(df):
 
     return buffer
 
-def _query_data(molecule_id, data_type, db):
+def _data_table(data_type, db):
+    """Name of the table holding `data_type` ("ml", "dft", "xtb" or "xtb_ni").
 
-     # Check for valid data type.
+    Answers 400 for any other data type, and 404 when this library has no such table.
+    """
     if data_type.lower() not in ["ml", "dft", "xtb", "xtb_ni"]:
         raise HTTPException(status_code=400, detail="Invalid data type.")
-                            
-    table_name = f"{data_type}_data"
+
+    table_name = f"{data_type.lower()}_data"
+    exists = db.execute(
+        text("SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = :table_name"),
+        {"table_name": table_name},
+    ).fetchone()
+    if exists is None:
+        raise HTTPException(status_code=404, detail="Data type not available in this library")
+
+    return table_name
+
+
+def _query_data(molecule_id, data_type, db):
+
+    table_name = _data_table(data_type, db)
     query = text(f"""
         SELECT t.*, m.SMILES
         FROM {table_name} t
@@ -283,9 +298,8 @@ async def get_molecules_data(molecule_ids: Optional[str]=None,
     
     if return_type.lower() not in ["csv", "json"]:
         raise HTTPException(status_code=400, detail="Invalid return type.")
-    
-    # Use pandas.read_sql_query to get the data.
-    table_name = f"{data_type}_data"
+
+    _data_table(data_type, db)
 
     # Generating a safe query with placeholders
     placeholders = ', '.join([':id' + str(i) for i in range(len(molecule_ids_list))])
@@ -320,12 +334,8 @@ async def export_molecule_data(molecule_id: int | str,
                       db: Session = Depends(deps.get_db)):
     """Export data for a single molecule as a CSV."""
 
-    # Check for valid data type.
-    if data_type.lower() not in ["ml", "dft", "xtb", "xtb_ni"]:
-        raise HTTPException(status_code=400, detail="Invalid data type.")
-    
     # Use pandas.read_sql_query to get the data.
-    table_name = f"{data_type}_data"
+    table_name = _data_table(data_type, db)
     query = text(f"""
         SELECT t.*, m.SMILES
         FROM {table_name} t

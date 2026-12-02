@@ -17,6 +17,12 @@ backend and frontend images that every library runs. Versions are
 - API: `GET /molecules/umap` answered 500 on every library, because it read
   columns that only the first phosphine database had. It now finds molecules
   with DFT or xTB data through the data tables.
+- API: asking for a data type the library has no table for (for example ML
+  data on a library with DFT data only) answers 404 on the data and export
+  endpoints. It used to answer 500.
+- API: conformer export wrote SDF whatever format was asked for. `.pdb` now
+  gives a PDB file and `.mol` a single MOL file; `.sdf` and `.xyz` are
+  unchanged.
 
 ## v2026.11.2 (2026-11-24)
 

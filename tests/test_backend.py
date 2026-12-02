@@ -9,10 +9,6 @@ and docker-compose.test.yml):
              4 PCA dimensions
 
 Both have 10 cyanoarenes, one conformer each and 2 UMAP dimensions; demo has 2 PCA dimensions.
-
-Tests marked `xfail(strict=True)` describe what the API should do where it
-currently answers 500. They are reminders: when one of those is fixed the test
-starts passing, pytest reports it, and the mark can be removed.
 """
 import csv
 import io
@@ -27,9 +23,6 @@ ARYL_4_INCHIKEY = "GPHQHTOMRSGBNZ-UHFFFAOYSA-N"
 
 ARYL_1_CANONICAL = "Cc1cc(C#N)ccn1"
 DFT_PROPERTIES = {"HOMO", "LUMO", "dipole", "η"}
-
-known_500 = pytest.mark.xfail(strict=True, reason="currently answers 500")
-
 
 @pytest.fixture(params=["demo", "numeric"])
 def lib(request):
@@ -125,10 +118,23 @@ def test_data_by_id_invalid_type(lib):
     assert lib.get(f"/molecules/data/{lib.id(1)}", data_type="bad").status_code == 400
 
 
-@known_500
-def test_data_by_id_type_the_library_lacks(demo):
+@pytest.mark.parametrize("path", ["/molecules/data/aryl-1", "/molecules/data/export/aryl-1"])
+def test_data_type_the_library_lacks_is_404(demo, path):
     # The demo library has no ml_data table at all.
-    assert demo.get("/molecules/data/aryl-1", data_type="ml").status_code == 404
+    r = demo.get(path, data_type="ml")
+    assert r.status_code == 404
+    assert r.json() == {"detail": "Data type not available in this library"}
+
+
+def test_batch_export_of_data_type_the_library_lacks_is_404(demo):
+    r = demo.get("/molecules/data/export/batch", molecule_ids="aryl-1,aryl-2", data_type="ml")
+    assert r.status_code == 404
+
+
+def test_data_type_is_not_case_sensitive(lib):
+    by_upper = lib.get(f"/molecules/data/{lib.id(1)}", data_type="DFT")
+    assert by_upper.status_code == 200
+    assert by_upper.json() == lib.get(f"/molecules/data/{lib.id(1)}", data_type="dft").json()
 
 
 # --- Data by SMILES (the endpoints added on the smiles-query branch) ----------
@@ -497,11 +503,17 @@ def test_conformer_molfile_formats(lib, format):
     r = lib.get(f"/conformers/export/1.{format}")
     assert r.status_code == 200
     assert "V2000" in r.text
+    assert r.text.count("M  END") == 1
+    # Only an SDF file closes its record with $$$$.
+    assert ("$$$$" in r.text) == (format == "sdf")
 
 
-@pytest.mark.xfail(strict=True, reason="utils.obabel always writes SDF, whatever format is asked for")
-def test_conformer_pdb(lib):
-    assert "HETATM" in lib.get("/conformers/export/1.pdb").text
+@pytest.mark.parametrize("path", ["/conformers/export/1.pdb", "/conformers/export/pdb/1"])
+def test_conformer_pdb(lib, path):
+    r = lib.get(path)
+    assert r.status_code == 200
+    assert len([line for line in r.text.splitlines() if line.startswith(("HETATM", "ATOM"))]) == 15
+    assert "V2000" not in r.text
 
 
 def test_conformer_unknown_format(lib):
