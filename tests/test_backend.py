@@ -538,3 +538,37 @@ def test_other_conformers_of_missing_conformer_is_404(lib, missing):
     r = lib.get(f"/conformers/others_id/{missing}")
     assert r.status_code == 404
     assert r.json() == {"detail": "Conformer not found"}
+
+
+# --- A library whose conformer and dft_data are views --------------------------------
+
+VIEW_PATHS = [
+    "/molecules/1",
+    "/molecules/1/data_types",
+    "/molecules/data/1?data_type=dft",
+    "/molecules/data/export/1?data_type=dft",
+    "/molecules/umap",
+    "/conformers/data/1",
+    "/conformers/others_id/1",
+    "/conformers/export/1.sdf",
+    "/conformers/export/1.xyz",
+]
+
+
+@pytest.mark.parametrize("path", VIEW_PATHS)
+def test_library_on_views_answers_like_the_one_on_tables(views, numeric, path):
+    on_views, on_tables = views.get(path), numeric.get(path)
+    assert on_views.status_code == 200
+    if on_views.headers["content-type"].startswith("application/json"):
+        assert on_views.json() == on_tables.json()
+    elif path.endswith(".sdf"):
+        # An SDF file carries the time it was written on its second line.
+        assert on_views.text.splitlines()[2:] == on_tables.text.splitlines()[2:]
+    else:
+        assert on_views.text == on_tables.text
+
+
+@pytest.mark.parametrize("path", ["/molecules/999", "/conformers/data/999", "/conformers/data/nope",
+                                  "/conformers/others_id/999", "/molecules/data/1?data_type=xtb"])
+def test_library_on_views_missing_is_404(views, path):
+    assert views.get(path).status_code == 404
