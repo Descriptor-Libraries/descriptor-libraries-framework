@@ -4,12 +4,13 @@
 #   docker compose -f docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from tests
 #   docker compose -f docker-compose.test.yml down -v
 #
-# One database container holds four small libraries and one backend image serves
+# One database container holds five small libraries and one backend image serves
 # them all, the way production runs many libraries from a single image:
-#   demo      string IDs (aryl-1 ...), no pubchem_id column, DFT data only
-#   numeric   integer IDs, a pubchem_id column, ML and DFT data
-#   pca_only  the numeric library without UMAP coordinates
-#   views     the numeric library with conformer and dft_data as views
+#   demo        string IDs (aryl-1 ...), no pubchem_id column, DFT data only
+#   numeric     integer IDs, a pubchem_id column, ML and DFT data
+#   pca_only    the numeric library without UMAP coordinates
+#   views       the numeric library with conformer and dft_data as views
+#   reactivity  the demo library with reactivity ratios
 
 services:
   database:
@@ -29,10 +30,11 @@ services:
       - ./tests/fixtures/numeric-ids.sql:/docker-entrypoint-initdb.d/03-numeric-ids.sql:ro
       - ./tests/fixtures/pca-only.sql:/docker-entrypoint-initdb.d/04-pca-only.sql:ro
       - ./tests/fixtures/views.sql:/docker-entrypoint-initdb.d/05-views.sql:ro
+      - ./tests/fixtures/reactivity.sql:/docker-entrypoint-initdb.d/06-reactivity.sql:ro
     healthcheck:
-      # The views library is loaded last, and the server only listens on the
+      # The reactivity library is loaded last, and the server only listens on the
       # network (-h localhost) once every init script has finished.
-      test: ["CMD-SHELL", "psql -h localhost -U postgres -d test_views -c 'SELECT conformer_id FROM conformer LIMIT 1;' || exit 1"]
+      test: ["CMD-SHELL", "psql -h localhost -U postgres -d test_reactivity -c 'SELECT m1 FROM reactivity_ratio LIMIT 1;' || exit 1"]
       interval: 3s
       timeout: 3s
       retries: 40
@@ -99,6 +101,20 @@ services:
         condition: service_healthy
     healthcheck: *backend_health
 
+  backend_reactivity:
+    image: descriptor-backend:test
+    environment:
+      <<: *backend_env
+      POSTGRES_DB: test_reactivity
+      API_PREFIX: reactivity
+    entrypoint: bash prestart.sh
+    depends_on:
+      database:
+        condition: service_healthy
+      backend_demo:
+        condition: service_healthy
+    healthcheck: *backend_health
+
   tests:
     build:
       context: ./tests
@@ -107,7 +123,10 @@ services:
       API_URL_NUMERIC: http://backend_numeric:8080/api/numeric
       API_URL_PCA_ONLY: http://backend_pca_only:8080/api/pca_only
       API_URL_VIEWS: http://backend_views:8080/api/views
+      API_URL_REACTIVITY: http://backend_reactivity:8080/api/reactivity
     depends_on:
+      backend_reactivity:
+        condition: service_healthy
       backend_views:
         condition: service_healthy
       backend_pca_only:

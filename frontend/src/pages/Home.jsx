@@ -10,6 +10,7 @@ import BubbleChartIcon from '@mui/icons-material/BubbleChart';
 //import AutoStoriesIcon from '@mui/icons-material/AutoStories';
 import InfoIcon from '@mui/icons-material/Info';
 import StatsGrid from '../components/StatsGrid';
+import ReactivityPair from '../components/ReactivityPair';
 import IconLink from '../components/IconLink';
 
 import CheckFileAndDownloadIcon from '../components/FileDownload';
@@ -34,6 +35,10 @@ function Home() {
    const [name, setName] = useState("");
    const [tagline, setTagline] = useState("");
    const [visType, setVisType] = useState(""); 
+   // Reactivity ratios of a pair of molecules, for libraries that have them.
+   const [hasReactivity, setHasReactivity] = useState(false);
+   const [pairActive, setPairActive] = useState(false);
+   const [pair, setPair] = useState([null, null]);
    const theme = useTheme();
 
    useEffect(() => {
@@ -54,6 +59,14 @@ function Home() {
       // Then get the molecule data
       const molecule_data = await dimensions(data[0]?.default_display ?? 'umap');
       setMolData(molecule_data);
+
+      // Offered only when the library asks for it in names.json and its backend has the data.
+      if (data[0]?.features?.includes("reactivity_ratio")) {
+        const features = await fetch(`/api/${document.location.pathname.split('/')[1]}/features`);
+        if (features.ok) {
+          setHasReactivity((await features.json()).features?.includes("reactivity_ratio") ?? false);
+        }
+      }
     }
   
     initialize().catch(error => console.error(error));
@@ -91,6 +104,25 @@ function Home() {
             return await response.json()
          }
    }
+
+   function pickForPair(molecule) {
+      /**
+       * A click on the plot while a pair is being picked: the first click sets A, the
+       * second sets B, and a click after that starts a new pair.
+       * @param {object} molecule The clicked molecule, with molecule_id and smiles.
+       */
+      setPair(([a, b]) => {
+         if (!a) {
+            return [molecule, b];
+         }
+         if (!b) {
+            return a.molecule_id === molecule.molecule_id ? [a, b] : [a, molecule];
+         }
+         return [molecule, null];
+      });
+   }
+
+   const picking = hasReactivity && pairActive;
 
   return (
   <>
@@ -136,6 +168,8 @@ function Home() {
         </Grid>
      </Box>
      <StatsGrid />
+     {!isMobile && hasReactivity &&
+       <ReactivityPair molData={molData} active={pairActive} setActive={setPairActive} pair={pair} setPair={setPair} />}
       <Box sx={{ 
         width: '100%',
         height: '80vh', 
@@ -143,7 +177,8 @@ function Home() {
         alignItems: 'center',  
         justifyContent: 'center', 
       }}>
-  {!isMobile && <Graphv2 molData={molData} componentType={visType} containerStyle={{ width: '100%', height: '90%' }}></Graphv2>}
+  {!isMobile && <Graphv2 molData={molData} componentType={visType} containerStyle={{ width: '100%', height: '90%' }}
+                onPointClick={picking ? pickForPair : null} highlighted={picking ? pair : null}></Graphv2>}
 </Box>
     </>
   );

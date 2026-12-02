@@ -3,7 +3,10 @@ import Plot from 'react-plotly.js';
 
 import { Container } from "@mui/material";
 
-const Graphv2 = ({ molData, componentType="umap", containerStyle=null }) => {
+// `onPointClick`, when given, is called with the clicked molecule ({ molecule_id, smiles })
+// in place of opening its page. `highlighted` is a list of molecules to ring and label
+// ("A", "B", ...) on the plot; entries may be null.
+const Graphv2 = ({ molData, componentType="umap", containerStyle=null, onPointClick=null, highlighted=null }) => {
         // Set the x and y indices to the first 2 values in the component array.
         const [ xIndex, setXIndex ] = useState(0);
         const [ yIndex, setYIndex ] = useState(1);
@@ -62,9 +65,34 @@ const Graphv2 = ({ molData, componentType="umap", containerStyle=null }) => {
                 };
             });
         
-            setPlotData(newPlotData);
             setShowLegend(newPlotData.length > 1);
-        }, [molData, patterns, xIndex, yIndex]);
+
+            // Ring and label the highlighted molecules. The trace takes no part in
+            // hovering or clicking, so the point underneath still answers.
+            const marked = (highlighted || [])
+                .map((chosen, index) => ({ label: String.fromCharCode(65 + index), mol: chosen && molData.find(mol => mol.molecule_id === chosen.molecule_id) }))
+                .filter(entry => entry.mol);
+            if (marked.length > 0) {
+                newPlotData.push({
+                    x: marked.map(entry => entry.mol.components[xIndex]),
+                    y: marked.map(entry => entry.mol.components[yIndex]),
+                    text: marked.map(entry => entry.label),
+                    textposition: 'top center',
+                    textfont: { size: 18, color: '#d32f2f' },
+                    mode: 'markers+text',
+                    type: 'scatter',
+                    hoverinfo: 'skip',
+                    showlegend: false,
+                    marker: {
+                        size: 20,
+                        color: 'rgba(0, 0, 0, 0)',
+                        line: { color: '#d32f2f', width: 3 },
+                    },
+                });
+            }
+
+            setPlotData(newPlotData);
+        }, [molData, patterns, xIndex, yIndex, highlighted]);
 
         // Plotting functions to show molecules on hover
     function showSVGWindow(svg, event) {
@@ -117,6 +145,23 @@ const Graphv2 = ({ molData, componentType="umap", containerStyle=null }) => {
             }
         }
         
+        function pointClicked(event) {
+            /**
+             * Hands the clicked molecule to `onPointClick` if the page gave one; opens the molecule page otherwise.
+             * @param {event} event event when clicking on a point on the plotly graph.
+             */
+            if (!onPointClick) {
+                moleculePage(event);
+                return;
+            }
+            const [smiles, ...id] = event.points[0].text.split(",");
+            const molecule_id = id.join(",");
+            const molecule = molData.find(mol => String(mol.molecule_id) === molecule_id);
+            if (molecule) {
+                onPointClick({ molecule_id: molecule.molecule_id, smiles: decodeURIComponent(smiles) });
+            }
+        }
+
         function moleculePage(event) {
             /**
              * Redirects to the molecule page for the molecule when clicking on a point on the graph.
@@ -137,7 +182,7 @@ const Graphv2 = ({ molData, componentType="umap", containerStyle=null }) => {
         return (
             <Container sx={containerStyle}>
                 <Plot
-                    onClick={(event) => moleculePage(event)}
+                    onClick={(event) => pointClicked(event)}
                     onHover={ (event) => showSVG(event) }
                     onUnhover={ (event)=> hideSVG(event) }
                     style={{'width': '100%', 'height': '100%' }}
@@ -145,6 +190,8 @@ const Graphv2 = ({ molData, componentType="umap", containerStyle=null }) => {
                     data={plotData}
                     layout={ {
                         autosize: true,
+                        // While the page handles clicks, the plot is drawn again after each one: keep the zoom.
+                        ...(onPointClick ? { uirevision: 'keep' } : {}),
                         useResizeHandler: true,
                         showlegend: showLegend,
                         style: {width: '100%', height: '100%'},

@@ -572,3 +572,131 @@ def test_library_on_views_answers_like_the_one_on_tables(views, numeric, path):
                                   "/conformers/others_id/999", "/molecules/data/1?data_type=xtb"])
 def test_library_on_views_missing_is_404(views, path):
     assert views.get(path).status_code == 404
+
+
+# --- Reactivity ratios: an optional table of ordered molecule pairs -----------------
+#
+# The reactivity library has ln r = (i - 2j) / 10 for the pair (aryl-i, aryl-j) of
+# molecules 1 to 8, without the row (aryl-8, aryl-7). See tests/fixtures/reactivity.sql.
+
+def test_features_with_reactivity(reactivity):
+    assert reactivity.get("/features").json() == {"features": ["reactivity_ratio"]}
+
+
+def test_features_without_reactivity(lib):
+    assert lib.get("/features").json() == {"features": []}
+
+
+def test_reactivity_of_a_molecule(reactivity):
+    r = reactivity.get("/reactivity/molecule/aryl-1")
+    assert r.status_code == 200
+    rows = r.json()
+    assert [row["molecule_id"] for row in rows] == [f"aryl-{n}" for n in range(2, 9)]
+    first = rows[0]
+    assert set(first) == {"molecule_id", "smiles", "ln_r12", "ln_r21", "r12", "r21"}
+    assert first["smiles"] == reactivity.get("/molecules/aryl-2").json()["smiles"]
+    assert first["ln_r12"] == pytest.approx(-0.3)
+    assert first["ln_r21"] == pytest.approx(0.0)
+    assert first["r12"] == pytest.approx(0.740818)
+    assert first["r21"] == pytest.approx(1.0)
+
+
+def test_reactivity_direction_without_a_row_is_null(reactivity):
+    of_7 = {row["molecule_id"]: row for row in reactivity.get("/reactivity/molecule/aryl-7").json()}
+    assert of_7["aryl-8"]["ln_r12"] == pytest.approx(-0.9)
+    assert of_7["aryl-8"]["ln_r21"] is None and of_7["aryl-8"]["r21"] is None
+
+    of_8 = {row["molecule_id"]: row for row in reactivity.get("/reactivity/molecule/aryl-8").json()}
+    assert len(of_8) == 7
+    assert of_8["aryl-7"]["ln_r12"] is None and of_8["aryl-7"]["r12"] is None
+    assert of_8["aryl-7"]["ln_r21"] == pytest.approx(-0.9)
+
+
+def test_reactivity_of_a_molecule_without_ratios_is_empty(reactivity):
+    r = reactivity.get("/reactivity/molecule/aryl-9")
+    assert r.status_code == 200
+    assert r.json() == []
+
+
+def test_reactivity_pair(reactivity):
+    r = reactivity.get("/reactivity/pair", m1="aryl-3", m2="aryl-5")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["m1"] == "aryl-3" and body["m2"] == "aryl-5"
+    assert body["smiles1"] == reactivity.get("/molecules/aryl-3").json()["smiles"]
+    assert body["smiles2"] == reactivity.get("/molecules/aryl-5").json()["smiles"]
+    assert body["ln_r12"] == pytest.approx(-0.7)
+    assert body["ln_r21"] == pytest.approx(-0.1)
+    assert body["r12"] == pytest.approx(0.496585)
+    assert body["r21"] == pytest.approx(0.904837)
+
+
+def test_reactivity_pair_is_the_reverse_of_the_other_order(reactivity):
+    one = reactivity.get("/reactivity/pair", m1="aryl-3", m2="aryl-5").json()
+    other = reactivity.get("/reactivity/pair", m1="aryl-5", m2="aryl-3").json()
+    assert (one["ln_r12"], one["ln_r21"]) == (other["ln_r21"], other["ln_r12"])
+
+
+def test_reactivity_pair_with_one_direction(reactivity):
+    body = reactivity.get("/reactivity/pair", m1="aryl-8", m2="aryl-7").json()
+    assert body["ln_r12"] is None
+    assert body["ln_r21"] == pytest.approx(-0.9)
+
+
+@pytest.mark.parametrize("m1, m2, detail", [
+    ("aryl-1", "aryl-9", "No reactivity ratio for this pair"),
+    ("aryl-1", "aryl-1", "No reactivity ratio for this pair"),
+    ("aryl-1", "aryl-999", "Molecule not found"),
+    ("nope", "aryl-1", "Molecule not found"),
+])
+def test_reactivity_pair_missing_is_404(reactivity, m1, m2, detail):
+    r = reactivity.get("/reactivity/pair", m1=m1, m2=m2)
+    assert r.status_code == 404
+    assert r.json() == {"detail": detail}
+
+
+def test_reactivity_pair_needs_both_molecules(reactivity):
+    assert reactivity.get("/reactivity/pair", m1="aryl-1").status_code == 422
+
+
+@pytest.mark.parametrize("path", ["/reactivity/molecule/aryl-999", "/reactivity/export/aryl-999"])
+def test_reactivity_of_missing_molecule_is_404(reactivity, path):
+    r = reactivity.get(path)
+    assert r.status_code == 404
+    assert r.json() == {"detail": "Molecule not found"}
+
+
+def test_reactivity_export_csv(reactivity):
+    r = reactivity.get("/reactivity/export/aryl-1")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/csv")
+    assert "aryl-1_reactivity_ratios.csv" in r.headers["content-disposition"]
+    rows = _csv_rows(r)
+    assert list(rows[0]) == ["m1", "m2", "m2_smiles", "ln_r12", "ln_r21", "r12", "r21"]
+    assert [(row["m1"], row["m2"]) for row in rows] == [("aryl-1", f"aryl-{n}") for n in range(2, 9)]
+    as_json = reactivity.get("/reactivity/molecule/aryl-1").json()
+    assert [float(row["ln_r12"]) for row in rows] == pytest.approx([row["ln_r12"] for row in as_json])
+    assert [float(row["r21"]) for row in rows] == pytest.approx([row["r21"] for row in as_json])
+
+
+def test_reactivity_export_one_direction_is_an_empty_cell(reactivity):
+    rows = {row["m2"]: row for row in _csv_rows(reactivity.get("/reactivity/export/aryl-8"))}
+    assert rows["aryl-7"]["ln_r12"] == "" and rows["aryl-7"]["r12"] == ""
+
+
+def test_reactivity_export_without_ratios_is_no_content(reactivity):
+    assert reactivity.get("/reactivity/export/aryl-9").status_code == 204
+
+
+@pytest.mark.parametrize("path", ["/reactivity/molecule/{id}", "/reactivity/export/{id}",
+                                  "/reactivity/pair?m1={id}&m2={id}"])
+def test_reactivity_in_a_library_without_it_is_404(lib, path):
+    r = lib.get(path.format(id=lib.id(1)))
+    assert r.status_code == 404
+    assert r.json() == {"detail": "Reactivity ratios are not available in this library"}
+
+
+def test_library_with_reactivity_answers_like_the_demo_library(reactivity, demo):
+    for path in ["/molecules/aryl-1", "/molecules/data_types", "/molecules/aryl-1/data_types",
+                 "/molecules/data/aryl-1?data_type=dft"]:
+        assert reactivity.get(path).json() == demo.get(path).json()
