@@ -11,6 +11,7 @@ import BubbleChartIcon from '@mui/icons-material/BubbleChart';
 import InfoIcon from '@mui/icons-material/Info';
 import StatsGrid from '../components/StatsGrid';
 import ReactivityPair from '../components/ReactivityPair';
+import { libraryHasFeature } from '../common/MoleculeUtils';
 import IconLink from '../components/IconLink';
 
 import CheckFileAndDownloadIcon from '../components/FileDownload';
@@ -60,13 +61,7 @@ function Home() {
       const molecule_data = await dimensions(data[0]?.default_display ?? 'umap');
       setMolData(molecule_data);
 
-      // Offered only when the library asks for it in names.json and its backend has the data.
-      if (data[0]?.features?.includes("reactivity_ratio")) {
-        const features = await fetch(`/api/${document.location.pathname.split('/')[1]}/features`);
-        if (features.ok) {
-          setHasReactivity((await features.json()).features?.includes("reactivity_ratio") ?? false);
-        }
-      }
+      setHasReactivity(await libraryHasFeature("reactivity_ratio"));
     }
   
     initialize().catch(error => console.error(error));

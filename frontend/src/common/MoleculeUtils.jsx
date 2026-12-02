@@ -28,6 +28,33 @@ async function substructureSearch(substructure, limit=48, skip=0, signal) {
     }
 }
 
+// Read once per page load and feature; see libraryHasFeature().
+const featurePromises = {};
+
+function libraryHasFeature(feature) {
+  /**
+   * Whether an optional feature is switched on for this library: it must be listed under
+   * "features" in brand/names.json and the backend must report it too (it has the data).
+   * @param {string} feature Name of the feature, for example "reactivity_ratio".
+   * @return {Promise<boolean>}
+   */
+  if (!featurePromises[feature]) {
+    const library = document.location.pathname.split('/')[1];
+    featurePromises[feature] = fetch(`/${library}/brand/names.json`)
+      .then(response => response.json())
+      .then(data => {
+        if (!data?.[0]?.features?.includes(feature)) {
+          return false;
+        }
+        return fetch(`/api/${library}/features`)
+          .then(response => (response.ok ? response.json() : {}))
+          .then(answer => answer.features?.includes(feature) ?? false);
+      })
+      .catch(() => false);
+  }
+  return featurePromises[feature];
+}
+
 // Read once per page load; see neighborComponentsSetting().
 let neighborComponentsPromise;
 
@@ -244,4 +271,4 @@ const extractIdsFromResults = (svg_results) => {
   
 
 
-export { retrieveSVG, retrieveAllSVGs, dynamicGrid, substructureSearch, neighborPage, downloadMoleculeData, extractIdsFromResults, fetchPcaNeighbors, pcaComponentNames };
+export { retrieveSVG, retrieveAllSVGs, dynamicGrid, substructureSearch, neighborPage, downloadMoleculeData, extractIdsFromResults, fetchPcaNeighbors, pcaComponentNames, libraryHasFeature };

@@ -10,7 +10,9 @@ import { NGLStage, Component } from "../components/NGL"
 
 import MoleculeDataTable from "../components/MoleculeDataTable";
 
-import { neighborPage, fetchPcaNeighbors, pcaComponentNames } from "../common/MoleculeUtils";
+import ReactivityTable from "../components/ReactivityTable";
+
+import { neighborPage, fetchPcaNeighbors, pcaComponentNames, libraryHasFeature } from "../common/MoleculeUtils";
 
 const MoleculeCard = ({ molData, identifierData }) => {
    // Merging molData and identifierData objects and removing 'conformers_id'
@@ -158,6 +160,11 @@ export default function MoleculeInfo() {
    const [ conformer, setConformer ] = useState("");
    const [ conformerCluster, setConformerCluster ] = useState([]);
    const [ width, setWidth ] = useState(window.innerWidth);
+   const [ hasReactivity, setHasReactivity ] = useState(false);
+
+   useEffect(() => {
+      libraryHasFeature("reactivity_ratio").then(setHasReactivity);
+   }, []);
 
    useEffect(() => {
     function checkMobile() {
@@ -337,6 +344,9 @@ export default function MoleculeInfo() {
             </Grid>
             }
             {Object.keys(molData).length > 0 && (width > 768) && <Grid item xs={12}>
+            </Grid>}
+            {hasReactivity && Object.keys(molData).length > 0 && <Grid item xs={12}>
+               <ReactivityTable molecule_id={molData.molecule_id} />
             </Grid>}
          </Grid>
       </Container>
