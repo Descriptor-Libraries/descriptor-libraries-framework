@@ -4,7 +4,7 @@ Major changes in each release of the Descriptor Libraries framework: the shared
 backend and frontend images that every library runs. Versions are
 `vYEAR.MONTH.PATCH`.
 
-## Unreleased
+## v2026.12.0 (2026-12-02)
 
 ### Fixed
 
