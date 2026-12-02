@@ -4,6 +4,17 @@ Major changes in each release of the Descriptor Libraries framework: the shared
 backend and frontend images that every library runs. Versions are
 `vYEAR.MONTH.PATCH`.
 
+## v2026.12.1 (2026-12-02)
+
+Replaces v2026.12.0, which was never deployed to production.
+
+### Fixed
+
+- `GET /conformers/data/{id}` and `GET /conformers/others_id/{id}` answered 500
+  for every ID on a library whose `conformer` is a view (the combined amines
+  library). The type of an ID column is now read in a way that works for views
+  as well as tables. Found on staging.
+
 ## v2026.12.0 (2026-12-02)
 
 ### Fixed
