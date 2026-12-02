@@ -9,10 +9,6 @@ and docker-compose.test.yml):
              4 PCA dimensions
 
 Both have 10 cyanoarenes, one conformer each and 2 UMAP dimensions; demo has 2 PCA dimensions.
-
-Tests marked `xfail(strict=True)` describe what the API should do where it
-currently answers 500. They are reminders: when one of those is fixed the test
-starts passing, pytest reports it, and the mark can be removed.
 """
 import csv
 import io
@@ -27,9 +23,6 @@ ARYL_4_INCHIKEY = "GPHQHTOMRSGBNZ-UHFFFAOYSA-N"
 
 ARYL_1_CANONICAL = "Cc1cc(C#N)ccn1"
 DFT_PROPERTIES = {"HOMO", "LUMO", "dipole", "η"}
-
-known_500 = pytest.mark.xfail(strict=True, reason="currently answers 500")
-
 
 @pytest.fixture(params=["demo", "numeric"])
 def lib(request):
@@ -78,10 +71,12 @@ def test_get_molecule_smiles(lib):
     assert lib.get(f"/molecules/{lib.id(4)}").json()["smiles"] == ARYL_4_STORED
 
 
-@known_500
-@pytest.mark.parametrize("missing", ["aryl-999", "999", "nope"])
+# 99999999999 does not fit an integer ID column.
+@pytest.mark.parametrize("missing", ["aryl-999", "999", "nope", "99999999999"])
 def test_get_missing_molecule_is_404(lib, missing):
-    assert lib.get(f"/molecules/{missing}").status_code == 404
+    r = lib.get(f"/molecules/{missing}")
+    assert r.status_code == 404
+    assert r.json() == {"detail": "Molecule not found"}
 
 
 # --- Data types ---------------------------------------------------------------
@@ -123,10 +118,23 @@ def test_data_by_id_invalid_type(lib):
     assert lib.get(f"/molecules/data/{lib.id(1)}", data_type="bad").status_code == 400
 
 
-@known_500
-def test_data_by_id_type_the_library_lacks(demo):
+@pytest.mark.parametrize("path", ["/molecules/data/aryl-1", "/molecules/data/export/aryl-1"])
+def test_data_type_the_library_lacks_is_404(demo, path):
     # The demo library has no ml_data table at all.
-    assert demo.get("/molecules/data/aryl-1", data_type="ml").status_code == 404
+    r = demo.get(path, data_type="ml")
+    assert r.status_code == 404
+    assert r.json() == {"detail": "Data type not available in this library"}
+
+
+def test_batch_export_of_data_type_the_library_lacks_is_404(demo):
+    r = demo.get("/molecules/data/export/batch", molecule_ids="aryl-1,aryl-2", data_type="ml")
+    assert r.status_code == 404
+
+
+def test_data_type_is_not_case_sensitive(lib):
+    by_upper = lib.get(f"/molecules/data/{lib.id(1)}", data_type="DFT")
+    assert by_upper.status_code == 200
+    assert by_upper.json() == lib.get(f"/molecules/data/{lib.id(1)}", data_type="dft").json()
 
 
 # --- Data by SMILES (the endpoints added on the smiles-query branch) ----------
@@ -392,10 +400,27 @@ def test_dimensions_default_components(demo, numeric):
     assert len(numeric.get("/molecules/dimensions/", type="umap").json()[0]["components"]) == 2
 
 
-@known_500
 def test_legacy_umap_endpoint(lib):
-    # /molecules/umap still refers to columns from the first (phosphine) database.
-    assert lib.get("/molecules/umap").status_code == 200
+    # Every molecule of both libraries has DFT data, so all 10 are returned.
+    r = lib.get("/molecules/umap")
+    assert r.status_code == 200
+    rows = r.json()
+    assert [row["molecule_id"] for row in rows] == sorted(lib.id(n) for n in range(1, 11))
+    assert set(rows[0]) == {"molecule_id", "smiles", "umap1", "umap2", "pat"}
+    assert all(isinstance(row["umap1"], float) and isinstance(row["umap2"], float) for row in rows)
+
+
+def test_legacy_umap_endpoint_options(lib):
+    assert len(lib.get("/molecules/umap", limit=3).json()) == 3
+    assert len(lib.get("/molecules/umap", show_ml="true").json()) == 10
+    assert lib.get("/molecules/umap", category="no-such-category").json() == []
+    assert lib.get("/molecules/umap", category="no-such-category", show_ml="true").json() == []
+
+
+def test_legacy_umap_endpoint_without_umap(pca_only):
+    rows = pca_only.get("/molecules/umap").json()
+    assert len(rows) == 10
+    assert all(row["umap1"] is None and row["umap2"] is None for row in rows)
 
 
 # --- Identifiers: with and without a pubchem_id column -----------------------------
@@ -478,24 +503,38 @@ def test_conformer_molfile_formats(lib, format):
     r = lib.get(f"/conformers/export/1.{format}")
     assert r.status_code == 200
     assert "V2000" in r.text
+    assert r.text.count("M  END") == 1
+    # Only an SDF file closes its record with $$$$.
+    assert ("$$$$" in r.text) == (format == "sdf")
 
 
-@pytest.mark.xfail(strict=True, reason="utils.obabel always writes SDF, whatever format is asked for")
-def test_conformer_pdb(lib):
-    assert "HETATM" in lib.get("/conformers/export/1.pdb").text
+@pytest.mark.parametrize("path", ["/conformers/export/1.pdb", "/conformers/export/pdb/1"])
+def test_conformer_pdb(lib, path):
+    r = lib.get(path)
+    assert r.status_code == 200
+    assert len([line for line in r.text.splitlines() if line.startswith(("HETATM", "ATOM"))]) == 15
+    assert "V2000" not in r.text
 
 
 def test_conformer_unknown_format(lib):
     assert lib.get("/conformers/export/1.abc").text == "Not implemented yet"
 
 
-@known_500
-def test_missing_conformer_is_404(lib):
-    assert lib.get("/conformers/data/999").status_code == 404
+@pytest.mark.parametrize("missing", ["999", "nope", "99999999999"])
+def test_missing_conformer_is_404(lib, missing):
+    r = lib.get(f"/conformers/data/{missing}")
+    assert r.status_code == 404
+    assert r.json() == {"detail": "Conformer not found"}
 
 
-@known_500
 def test_other_conformers(lib):
     r = lib.get("/conformers/others_id/1")
     assert r.status_code == 200
     assert r.json() == [1]
+
+
+@pytest.mark.parametrize("missing", ["999", "nope", "99999999999"])
+def test_other_conformers_of_missing_conformer_is_404(lib, missing):
+    r = lib.get(f"/conformers/others_id/{missing}")
+    assert r.status_code == 404
+    assert r.json() == {"detail": "Conformer not found"}

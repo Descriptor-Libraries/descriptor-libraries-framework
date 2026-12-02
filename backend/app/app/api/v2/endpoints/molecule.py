@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app import schemas
 from app.api import deps
-from app.db.session import models
+from app.db.session import id_for_column, models
 
 router = APIRouter()
 
@@ -51,13 +51,28 @@ def _pandas_to_buffer(df):
 
     return buffer
 
-def _query_data(molecule_id, data_type, db):
+def _data_table(data_type, db):
+    """Name of the table holding `data_type` ("ml", "dft", "xtb" or "xtb_ni").
 
-     # Check for valid data type.
+    Answers 400 for any other data type, and 404 when this library has no such table.
+    """
     if data_type.lower() not in ["ml", "dft", "xtb", "xtb_ni"]:
         raise HTTPException(status_code=400, detail="Invalid data type.")
-                            
-    table_name = f"{data_type}_data"
+
+    table_name = f"{data_type.lower()}_data"
+    exists = db.execute(
+        text("SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = :table_name"),
+        {"table_name": table_name},
+    ).fetchone()
+    if exists is None:
+        raise HTTPException(status_code=404, detail="Data type not available in this library")
+
+    return table_name
+
+
+def _query_data(molecule_id, data_type, db):
+
+    table_name = _data_table(data_type, db)
     query = text(f"""
         SELECT t.*, m.SMILES
         FROM {table_name} t
@@ -283,9 +298,8 @@ async def get_molecules_data(molecule_ids: Optional[str]=None,
     
     if return_type.lower() not in ["csv", "json"]:
         raise HTTPException(status_code=400, detail="Invalid return type.")
-    
-    # Use pandas.read_sql_query to get the data.
-    table_name = f"{data_type}_data"
+
+    _data_table(data_type, db)
 
     # Generating a safe query with placeholders
     placeholders = ', '.join([':id' + str(i) for i in range(len(molecule_ids_list))])
@@ -320,12 +334,8 @@ async def export_molecule_data(molecule_id: int | str,
                       db: Session = Depends(deps.get_db)):
     """Export data for a single molecule as a CSV."""
 
-    # Check for valid data type.
-    if data_type.lower() not in ["ml", "dft", "xtb", "xtb_ni"]:
-        raise HTTPException(status_code=400, detail="Invalid data type.")
-    
     # Use pandas.read_sql_query to get the data.
-    table_name = f"{data_type}_data"
+    table_name = _data_table(data_type, db)
     query = text(f"""
         SELECT t.*, m.SMILES
         FROM {table_name} t
@@ -365,29 +375,28 @@ def get_molecule_umap(
         SELECT molecule_id, smiles, umap->1 as umap1, umap->2 as umap2, pat FROM molecule
         """
 
-    # Need to build the query based on the inputs
-    # the cleanest way to do this is to consider the
-    # possible cases separately.
+    conditions = []
 
-    # Case 1: no category and no ml (default)
-    if not category and not show_ml:
-        query += """WHERE dft_data IS NOT NULL OR xtb_data IS NOT NULL
-        """
+    # Unless ML molecules are asked for, keep only molecules with DFT or xTB data.
+    # A library that has neither table has nothing to tell them apart by.
+    if not show_ml:
+        computed_tables = db.execute(text(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_schema = 'public' AND table_name IN ('dft_data', 'xtb_data') ORDER BY table_name"
+        )).fetchall()
+        has_computed_data = " OR ".join(
+            f"EXISTS (SELECT 1 FROM {table_name} WHERE {table_name}.molecule_id = molecule.molecule_id)"
+            for (table_name,) in computed_tables
+        )
+        if has_computed_data:
+            conditions.append(f"({has_computed_data})")
 
-    # Case 2: category and no ml
-    if category and not show_ml:
-        query += """WHERE pat = :category AND (dft_data IS NOT NULL OR xtb_data IS NOT NULL)
-        """
+    if category:
+        conditions.append("pat = :category")
         query_parameters["category"] = category
 
-    # Case 3: category and ml
-    if category and show_ml:
-        query += """WHERE pat = :category
-        """
-        query_parameters["category"] = category
-
-    # Case 4: no category and ml
-    # no additional arugments needed
+    if conditions:
+        query += "WHERE " + " AND ".join(conditions) + "\n        "
 
     query += """ORDER BY molecule_id 
         FETCH FIRST :limit ROWS ONLY;"""
@@ -404,11 +413,14 @@ def get_molecule_umap(
 def get_a_single_molecule(molecule_id: int | str, db: Session = Depends(deps.get_db)):
 
 
-    molecule = (
-        db.query(models.molecule)
-        .filter(models.molecule.molecule_id == molecule_id)
-        .one()
-    )
+    molecule_id = id_for_column("molecule", "molecule_id", molecule_id)
+    molecule = None
+    if molecule_id is not None:
+        molecule = (
+            db.query(models.molecule)
+            .filter(models.molecule.molecule_id == molecule_id)
+            .first()
+        )
 
     if not molecule:
         raise HTTPException(status_code=404, detail="Molecule not found")

@@ -4,6 +4,26 @@ Major changes in each release of the Descriptor Libraries framework: the shared
 backend and frontend images that every library runs. Versions are
 `vYEAR.MONTH.PATCH`.
 
+## v2026.12.0 (2026-12-02)
+
+### Fixed
+
+- API: `GET /molecules/{id}` and `GET /conformers/data/{id}` answer 404 for an
+  ID that does not exist, including one that cannot be an ID of the library
+  (text where the IDs are integers). They used to answer 500.
+- API: `GET /conformers/others_id/{id}` answered 500 for every ID. It returns
+  the IDs of all conformers of the same molecule, and 404 for a conformer that
+  does not exist.
+- API: `GET /molecules/umap` answered 500 on every library, because it read
+  columns that only the first phosphine database had. It now finds molecules
+  with DFT or xTB data through the data tables.
+- API: asking for a data type the library has no table for (for example ML
+  data on a library with DFT data only) answers 404 on the data and export
+  endpoints. It used to answer 500.
+- API: conformer export wrote SDF whatever format was asked for. `.pdb` now
+  gives a PDB file and `.mol` a single MOL file; `.sdf` and `.xyz` are
+  unchanged.
+
 ## v2026.11.2 (2026-11-24)
 
 ### Fixed
