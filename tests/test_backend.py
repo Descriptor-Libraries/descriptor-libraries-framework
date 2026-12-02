@@ -394,10 +394,27 @@ def test_dimensions_default_components(demo, numeric):
     assert len(numeric.get("/molecules/dimensions/", type="umap").json()[0]["components"]) == 2
 
 
-@known_500
 def test_legacy_umap_endpoint(lib):
-    # /molecules/umap still refers to columns from the first (phosphine) database.
-    assert lib.get("/molecules/umap").status_code == 200
+    # Every molecule of both libraries has DFT data, so all 10 are returned.
+    r = lib.get("/molecules/umap")
+    assert r.status_code == 200
+    rows = r.json()
+    assert [row["molecule_id"] for row in rows] == sorted(lib.id(n) for n in range(1, 11))
+    assert set(rows[0]) == {"molecule_id", "smiles", "umap1", "umap2", "pat"}
+    assert all(isinstance(row["umap1"], float) and isinstance(row["umap2"], float) for row in rows)
+
+
+def test_legacy_umap_endpoint_options(lib):
+    assert len(lib.get("/molecules/umap", limit=3).json()) == 3
+    assert len(lib.get("/molecules/umap", show_ml="true").json()) == 10
+    assert lib.get("/molecules/umap", category="no-such-category").json() == []
+    assert lib.get("/molecules/umap", category="no-such-category", show_ml="true").json() == []
+
+
+def test_legacy_umap_endpoint_without_umap(pca_only):
+    rows = pca_only.get("/molecules/umap").json()
+    assert len(rows) == 10
+    assert all(row["umap1"] is None and row["umap2"] is None for row in rows)
 
 
 # --- Identifiers: with and without a pubchem_id column -----------------------------
@@ -498,8 +515,14 @@ def test_missing_conformer_is_404(lib, missing):
     assert r.json() == {"detail": "Conformer not found"}
 
 
-@known_500
 def test_other_conformers(lib):
     r = lib.get("/conformers/others_id/1")
     assert r.status_code == 200
     assert r.json() == [1]
+
+
+@pytest.mark.parametrize("missing", ["999", "nope", "99999999999"])
+def test_other_conformers_of_missing_conformer_is_404(lib, missing):
+    r = lib.get(f"/conformers/others_id/{missing}")
+    assert r.status_code == 404
+    assert r.json() == {"detail": "Conformer not found"}

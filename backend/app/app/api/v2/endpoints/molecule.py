@@ -365,29 +365,28 @@ def get_molecule_umap(
         SELECT molecule_id, smiles, umap->1 as umap1, umap->2 as umap2, pat FROM molecule
         """
 
-    # Need to build the query based on the inputs
-    # the cleanest way to do this is to consider the
-    # possible cases separately.
+    conditions = []
 
-    # Case 1: no category and no ml (default)
-    if not category and not show_ml:
-        query += """WHERE dft_data IS NOT NULL OR xtb_data IS NOT NULL
-        """
+    # Unless ML molecules are asked for, keep only molecules with DFT or xTB data.
+    # A library that has neither table has nothing to tell them apart by.
+    if not show_ml:
+        computed_tables = db.execute(text(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_schema = 'public' AND table_name IN ('dft_data', 'xtb_data') ORDER BY table_name"
+        )).fetchall()
+        has_computed_data = " OR ".join(
+            f"EXISTS (SELECT 1 FROM {table_name} WHERE {table_name}.molecule_id = molecule.molecule_id)"
+            for (table_name,) in computed_tables
+        )
+        if has_computed_data:
+            conditions.append(f"({has_computed_data})")
 
-    # Case 2: category and no ml
-    if category and not show_ml:
-        query += """WHERE pat = :category AND (dft_data IS NOT NULL OR xtb_data IS NOT NULL)
-        """
+    if category:
+        conditions.append("pat = :category")
         query_parameters["category"] = category
 
-    # Case 3: category and ml
-    if category and show_ml:
-        query += """WHERE pat = :category
-        """
-        query_parameters["category"] = category
-
-    # Case 4: no category and ml
-    # no additional arugments needed
+    if conditions:
+        query += "WHERE " + " AND ".join(conditions) + "\n        "
 
     query += """ORDER BY molecule_id 
         FETCH FIRST :limit ROWS ONLY;"""

@@ -11,6 +11,12 @@ backend and frontend images that every library runs. Versions are
 - API: `GET /molecules/{id}` and `GET /conformers/data/{id}` answer 404 for an
   ID that does not exist, including one that cannot be an ID of the library
   (text where the IDs are integers). They used to answer 500.
+- API: `GET /conformers/others_id/{id}` answered 500 for every ID. It returns
+  the IDs of all conformers of the same molecule, and 404 for a conformer that
+  does not exist.
+- API: `GET /molecules/umap` answered 500 on every library, because it read
+  columns that only the first phosphine database had. It now finds molecules
+  with DFT or xTB data through the data tables.
 
 ## v2026.11.2 (2026-11-24)
 

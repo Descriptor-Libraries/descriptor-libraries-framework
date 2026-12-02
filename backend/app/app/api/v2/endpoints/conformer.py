@@ -87,13 +87,21 @@ def get_conformer_data(conformer_id: int | str, db: Session = Depends(deps.get_d
 
 @router.get("/others_id/{conformer_id}")
 def get_other_conformers_id(conformer_id: int | str, db: Session = Depends(deps.get_db)):
+    """IDs of all conformers of the molecule this conformer belongs to, itself included."""
     sql = text(
         (
             "select conformer_id from conformer "
             "where molecule_id = ("
             "select molecule_id from conformer where conformer_id = :conformer_id"
-            ");"
+            ") order by conformer_id;"
         )
     )
-    results = db.execute(sql, conformer_id=conformer_id).fetchall()
-    return [r["conformer_id"] for r in results]
+    conformer_id = id_for_column("conformer", "conformer_id", conformer_id)
+    results = []
+    if conformer_id is not None:
+        results = db.execute(sql, {"conformer_id": conformer_id}).fetchall()
+
+    if not results:
+        raise HTTPException(status_code=404, detail="Conformer not found")
+
+    return [r.conformer_id for r in results]
