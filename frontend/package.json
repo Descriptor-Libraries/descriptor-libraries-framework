@@ -26,10 +26,8 @@
     "react-plotly.js": "^2.6.0",
     "raphael": "^2.3.0",
     "react-router-dom": "^6.4.1",
-    "react-scripts": "^5.0.1",
     "rehype-raw": "^7.0.0",
     "remark-gfm": "^4.0.0",
-    "serve": "^14.2.0",
     "web-vitals": "^2.1.0"
   },
   "scripts": {
@@ -37,7 +35,6 @@
     "build": "vite build",
     "lint": "eslint src --ext .js,.jsx",
     "preview": "vite preview --port 3000",
-    "serve": "serve -s dist -l 3000",
     "build-and-preview": "vite build && vite preview"
   },
   "eslintConfig": {
@@ -59,7 +56,9 @@
     ]
   },
   "resolutions": {
-    "ketcher-core": "3.5.0"
+    "ketcher-core": "3.5.0",
+    "**/draft-js/immutable": "3.8.4",
+    "**/replace/minimatch": "3.1.5"
   },
   "devDependencies": {
     "@rollup/plugin-replace": "^5.0.2",
