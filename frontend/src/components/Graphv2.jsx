@@ -5,7 +5,7 @@ import { Container } from "@mui/material";
 
 // `onPointClick`, when given, is called with the clicked molecule ({ molecule_id, smiles })
 // in place of opening its page. `highlighted` is a list of molecules to ring and label
-// ("A", "B", ...) on the plot; entries may be null.
+// ("M1", "M2", ...) on the plot; entries may be null.
 const Graphv2 = ({ molData, componentType="umap", containerStyle=null, onPointClick=null, highlighted=null }) => {
         // Set the x and y indices to the first 2 values in the component array.
         const [ xIndex, setXIndex ] = useState(0);
@@ -70,7 +70,7 @@ const Graphv2 = ({ molData, componentType="umap", containerStyle=null, onPointCl
             // Ring and label the highlighted molecules. The trace takes no part in
             // hovering or clicking, so the point underneath still answers.
             const marked = (highlighted || [])
-                .map((chosen, index) => ({ label: String.fromCharCode(65 + index), mol: chosen && molData.find(mol => mol.molecule_id === chosen.molecule_id) }))
+                .map((chosen, index) => ({ label: `M${index + 1}`, mol: chosen && molData.find(mol => mol.molecule_id === chosen.molecule_id) }))
                 .filter(entry => entry.mol);
             if (marked.length > 0) {
                 newPlotData.push({

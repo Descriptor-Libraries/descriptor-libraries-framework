@@ -8,7 +8,8 @@ A library has reactivity ratios when its database has the table
 
 with one row per ordered pair of molecules: `m1` and `m2` are molecule IDs and
 `ln_r` is the natural logarithm of the reactivity ratio stored for that pair.
-The two directions of a pair are separate rows, (A, B) and (B, A).
+The stored values are model predictions, not measurements. The two directions
+of a pair are separate rows, (M1, M2) and (M2, M1).
 
 In the answers, seen from one molecule and a partner:
 
@@ -16,6 +17,10 @@ In the answers, seen from one molecule and a partner:
     ln_r21, r21   the row (partner, molecule)
 
 r is exp(ln_r). A direction the table has no row for is null.
+
+The CSV export names the same values for a reader: with the molecule as M1 and
+the partner as M2, predicted_r1 and predicted_ln(r1) are the row (M1, M2), and
+predicted_r2 and predicted_ln(r2) the row (M2, M1).
 
 Libraries without the table answer 404 on every endpoint here.
 """
@@ -138,7 +143,7 @@ def get_pair_reactivity(m1: int | str, m2: int | str, db: Session = Depends(deps
 
 @router.get("/export/{molecule_id}")
 def export_molecule_reactivity(molecule_id: int | str, db: Session = Depends(deps.get_db)):
-    """The ratios of one molecule with each of its partners as a CSV file.
+    """The predicted ratios of one molecule (M1) with each of its partners (M2) as a CSV file.
 
     Answers 204 for a molecule without ratios.
     """
@@ -150,13 +155,13 @@ def export_molecule_reactivity(molecule_id: int | str, db: Session = Depends(dep
 
     buffer = io.StringIO()
     writer = csv.writer(buffer)
-    writer.writerow(["m1", "m2", "m2_smiles", "ln_r12", "ln_r21", "r12", "r21"])
+    writer.writerow(["M1", "M2", "M2_smiles", "predicted_r1", "predicted_r2", "predicted_ln(r1)", "predicted_ln(r2)"])
     for p in partners:
         writer.writerow([molecule.molecule_id, p["molecule_id"], p["smiles"],
-                         p["ln_r12"], p["ln_r21"], p["r12"], p["r21"]])
+                         p["r12"], p["r21"], p["ln_r12"], p["ln_r21"]])
 
     response = Response(buffer.getvalue(), media_type="text/csv")
     response.headers["Content-Disposition"] = (
-        f"attachment; filename={molecule.molecule_id}_reactivity_ratios.csv"
+        f"attachment; filename={molecule.molecule_id}_predicted_reactivity_ratios.csv"
     )
     return response

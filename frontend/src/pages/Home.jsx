@@ -102,8 +102,8 @@ function Home() {
 
    function pickForPair(molecule) {
       /**
-       * A click on the plot while a pair is being picked: the first click sets A, the
-       * second sets B, and a click after that starts a new pair.
+       * A click on the plot while a pair is being picked: the first click sets M1, the
+       * second sets M2, and a click after that starts a new pair.
        * @param {object} molecule The clicked molecule, with molecule_id and smiles.
        */
       setPair(([a, b]) => {

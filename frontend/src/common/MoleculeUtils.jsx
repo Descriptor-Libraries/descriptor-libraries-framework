@@ -55,6 +55,28 @@ function libraryHasFeature(feature) {
   return featurePromises[feature];
 }
 
+// Read once per page load; see reactivityNoteSetting().
+let reactivityNotePromise;
+
+function reactivityNoteSetting() {
+  /**
+   * The library's own note on its predicted reactivity ratios (what the model is meant for,
+   * its limits): the optional "reactivity_note" key in brand/names.json. It is shown in place
+   * of the general remark that the values are predictions.
+   * @return {Promise<string>} The note, or "" when the library has none.
+   */
+  if (!reactivityNotePromise) {
+    reactivityNotePromise = fetch(`/${document.location.pathname.split('/')[1]}/brand/names.json`)
+      .then(response => response.json())
+      .then(data => {
+        const value = data && data[0] && data[0].reactivity_note;
+        return typeof value === 'string' ? value.trim() : '';
+      })
+      .catch(() => '');
+  }
+  return reactivityNotePromise;
+}
+
 // Read once per page load; see neighborComponentsSetting().
 let neighborComponentsPromise;
 
@@ -271,4 +293,4 @@ const extractIdsFromResults = (svg_results) => {
   
 
 
-export { retrieveSVG, retrieveAllSVGs, dynamicGrid, substructureSearch, neighborPage, downloadMoleculeData, extractIdsFromResults, fetchPcaNeighbors, pcaComponentNames, libraryHasFeature };
+export { retrieveSVG, retrieveAllSVGs, dynamicGrid, substructureSearch, neighborPage, downloadMoleculeData, extractIdsFromResults, fetchPcaNeighbors, pcaComponentNames, libraryHasFeature, reactivityNoteSetting };

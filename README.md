@@ -66,6 +66,8 @@ Each library's `public/brand/names.json` holds its name, tagline and title, plus
 |---|---|---|
 | `default_smiles` | Structure pre-filled on the search page | `C=C` |
 | `default_display` | Projection on the home page plot: `"pca"` or `"umap"` | `umap` |
+| `features` | Optional features to show, for example `["reactivity_ratio"]`; the library's database must hold the data too | No optional feature is shown |
+| `reactivity_note` | The library's own paragraph on its predicted reactivity ratios (what the model is meant for, its limits), shown under them | A general remark that the values are predictions is shown instead |
 | `neighbor_components` | Principal components the neighbor search measures distance in, for example `"1,2"` | The backend uses the first three, or the first two if the library has only two |
 
 Changing `neighbor_components` changes which molecules are listed as neighbors.

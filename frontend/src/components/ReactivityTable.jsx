@@ -4,6 +4,8 @@ import { DataGrid } from "@mui/x-data-grid";
 import { Box, Button, Link, Paper, TextField, Typography } from "@mui/material";
 import DownloadIcon from '@mui/icons-material/Download';
 
+import { reactivityNoteSetting } from "../common/MoleculeUtils";
+
 const library = () => document.location.pathname.split('/')[1];
 
 const byName = (x, y) => String(x).localeCompare(String(y), undefined, { numeric: true });
@@ -13,12 +15,17 @@ const logRatio = ({ value }) => (value === null || value === undefined ? "" : va
 
 const ReactivityTable = ({ molecule_id }) => {
     /**
-     * Reactivity ratios of one molecule (A) with every partner (B), both directions,
+     * Predicted reactivity ratios of one molecule (M1) with every partner (M2), both directions,
      * as a sortable table with the partners' structures and a CSV download.
-     * @param {number|string} molecule_id Id of molecule A.
+     * @param {number|string} molecule_id Id of molecule M1.
      */
     const [rows, setRows] = useState(null);
     const [search, setSearch] = useState("");
+    const [note, setNote] = useState("");
+
+    useEffect(() => {
+        reactivityNoteSetting().then(setNote);
+    }, []);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -53,15 +60,15 @@ const ReactivityTable = ({ molecule_id }) => {
             ),
         },
         {
-            field: 'molecule_id', headerName: 'Molecule B', width: 130, sortComparator: byName,
+            field: 'molecule_id', headerName: 'M2', width: 130, sortComparator: byName,
             renderCell: params => (
                 <Link href={`/${library()}/molecule/${params.value}`} target="_blank" rel="noreferrer">{params.value}</Link>
             ),
         },
-        { field: 'r12', headerName: 'r AB', type: 'number', width: 110, valueFormatter: ratio },
-        { field: 'r21', headerName: 'r BA', type: 'number', width: 110, valueFormatter: ratio },
-        { field: 'ln_r12', headerName: 'ln r AB', type: 'number', width: 110, valueFormatter: logRatio },
-        { field: 'ln_r21', headerName: 'ln r BA', type: 'number', width: 110, valueFormatter: logRatio },
+        { field: 'r12', headerName: 'predicted_r1', type: 'number', width: 150, valueFormatter: ratio },
+        { field: 'r21', headerName: 'predicted_r2', type: 'number', width: 150, valueFormatter: ratio },
+        { field: 'ln_r12', headerName: 'predicted_ln(r1)', type: 'number', width: 160, valueFormatter: logRatio },
+        { field: 'ln_r21', headerName: 'predicted_ln(r2)', type: 'number', width: 160, valueFormatter: logRatio },
     ];
 
     const wanted = search.trim().toLowerCase();
@@ -70,11 +77,11 @@ const ReactivityTable = ({ molecule_id }) => {
     return (
         <Paper elevation={3} sx={{ p: 2, mb: 4 }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', mb: 1 }}>
-                <Typography variant="h6">Reactivity ratios</Typography>
+                <Typography variant="h6">Predicted reactivity ratios</Typography>
                 <Typography color="text.secondary" sx={{ flexGrow: 1 }}>
-                    A is {molecule_id}; B is the molecule in each row.
+                    M1 is {molecule_id}; M2 is the molecule in each row.
                 </Typography>
-                <TextField size="small" label="Find molecule B" value={search} onChange={event => setSearch(event.target.value)} />
+                <TextField size="small" label="Find M2" value={search} onChange={event => setSearch(event.target.value)} />
                 <Button
                     startIcon={<DownloadIcon />}
                     disabled={!rows || rows.length === 0}
@@ -83,6 +90,12 @@ const ReactivityTable = ({ molecule_id }) => {
                     Download CSV
                 </Button>
             </Box>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                {note || "These are values predicted by a model, not measured values."}
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                predicted_r1 is the prediction for the pair in the order (M1, M2), predicted_r2 for the order (M2, M1).
+            </Typography>
             <Box sx={{ height: 640, width: '100%' }}>
                 <DataGrid
                     rows={shown}
@@ -96,7 +109,7 @@ const ReactivityTable = ({ molecule_id }) => {
                         sorting: { sortModel: [{ field: 'r12', sort: 'desc' }] },
                     }}
                     pageSizeOptions={[10, 25, 50, 100]}
-                    localeText={{ noRowsLabel: rows && rows.length > 0 ? "No molecule with that name" : "No reactivity ratios for this molecule" }}
+                    localeText={{ noRowsLabel: rows && rows.length > 0 ? "No molecule with that name" : "No predicted reactivity ratios for this molecule" }}
                 />
             </Box>
         </Paper>

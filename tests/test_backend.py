@@ -670,18 +670,20 @@ def test_reactivity_export_csv(reactivity):
     r = reactivity.get("/reactivity/export/aryl-1")
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/csv")
-    assert "aryl-1_reactivity_ratios.csv" in r.headers["content-disposition"]
+    assert "aryl-1_predicted_reactivity_ratios.csv" in r.headers["content-disposition"]
     rows = _csv_rows(r)
-    assert list(rows[0]) == ["m1", "m2", "m2_smiles", "ln_r12", "ln_r21", "r12", "r21"]
-    assert [(row["m1"], row["m2"]) for row in rows] == [("aryl-1", f"aryl-{n}") for n in range(2, 9)]
+    assert list(rows[0]) == ["M1", "M2", "M2_smiles", "predicted_r1", "predicted_r2", "predicted_ln(r1)", "predicted_ln(r2)"]
+    assert [(row["M1"], row["M2"]) for row in rows] == [("aryl-1", f"aryl-{n}") for n in range(2, 9)]
     as_json = reactivity.get("/reactivity/molecule/aryl-1").json()
-    assert [float(row["ln_r12"]) for row in rows] == pytest.approx([row["ln_r12"] for row in as_json])
-    assert [float(row["r21"]) for row in rows] == pytest.approx([row["r21"] for row in as_json])
+    assert [float(row["predicted_ln(r1)"]) for row in rows] == pytest.approx([row["ln_r12"] for row in as_json])
+    assert [float(row["predicted_r1"]) for row in rows] == pytest.approx([row["r12"] for row in as_json])
+    assert [float(row["predicted_ln(r2)"]) for row in rows] == pytest.approx([row["ln_r21"] for row in as_json])
+    assert [float(row["predicted_r2"]) for row in rows] == pytest.approx([row["r21"] for row in as_json])
 
 
 def test_reactivity_export_one_direction_is_an_empty_cell(reactivity):
-    rows = {row["m2"]: row for row in _csv_rows(reactivity.get("/reactivity/export/aryl-8"))}
-    assert rows["aryl-7"]["ln_r12"] == "" and rows["aryl-7"]["r12"] == ""
+    rows = {row["M2"]: row for row in _csv_rows(reactivity.get("/reactivity/export/aryl-8"))}
+    assert rows["aryl-7"]["predicted_ln(r1)"] == "" and rows["aryl-7"]["predicted_r1"] == ""
 
 
 def test_reactivity_export_without_ratios_is_no_content(reactivity):
