@@ -66,6 +66,8 @@ Each library's `public/brand/names.json` holds its name, tagline and title, plus
 |---|---|---|
 | `default_smiles` | Structure pre-filled on the search page | `C=C` |
 | `default_display` | Projection on the home page plot: `"pca"` or `"umap"` | `umap` |
+| `features` | Optional features to show, for example `["reactivity_ratio"]`; the library's database must hold the data too | No optional feature is shown |
+| `reactivity_note` | The library's own paragraph on its predicted reactivity ratios (what the model is meant for, its limits), shown under them | A general remark that the values are predictions is shown instead |
 | `neighbor_components` | Principal components the neighbor search measures distance in, for example `"1,2"` | The backend uses the first three, or the first two if the library has only two |
 
 Changing `neighbor_components` changes which molecules are listed as neighbors.
@@ -136,7 +138,7 @@ file. Ensure Traefik routes remain consistent with the namespaces you expose pub
 Testing
 =======
 
-The backend API tests need only Docker. One command builds the backend, loads two
+The backend API tests need only Docker. One command builds the backend, loads five
 small test libraries, runs the tests and returns their exit code:
 
 ```bash
@@ -146,15 +148,18 @@ docker compose -f docker-compose.test.yml down -v
 
 No ports are published on the host, so this can run next to the demo or any other stack.
 
-The two libraries are built from `tests/demo_data` and served by the same backend image:
+The five libraries are built from `tests/demo_data` and served by the same backend image:
 
 | Library | Molecule IDs | `pubchem_id` column | Data |
 |---|---|---|---|
 | `demo` | text (`aryl-1` ...) | no | DFT |
 | `numeric` (`tests/fixtures/numeric-ids.sql`) | integer | yes | DFT and ML |
+| `pca_only` (`tests/fixtures/pca-only.sql`) | integer | yes | DFT and ML, no UMAP coordinates |
+| `views` (`tests/fixtures/views.sql`) | integer | yes | DFT and ML, with `conformer` and `dft_data` as views |
+| `reactivity` (`tests/fixtures/reactivity.sql`) | text | no | DFT, plus reactivity ratios of molecule pairs |
 
 To run the tests against an API that is already running, such as the demo above, set its
-address (tests that need the second library are skipped):
+address (tests that need the other libraries are skipped):
 
 ```bash
 pip install pytest requests

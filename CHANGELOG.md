@@ -4,6 +4,31 @@ Major changes in each release of the Descriptor Libraries framework: the shared
 backend and frontend images that every library runs. Versions are
 `vYEAR.MONTH.PATCH`.
 
+## v2026.12.2 (2026-12-23)
+
+### Added
+
+- Predicted reactivity ratios of molecule pairs, an optional feature for a
+  library whose database has the table `reactivity_ratio (m1, m2, ln_r)`. It
+  is shown when the library's `names.json` lists `"reactivity_ratio"` under
+  `features` and the backend reports the table; other libraries do not change.
+  - Home page: a switch "Compare a pair: predicted reactivity ratios". With it
+    on, two clicks on the plot, or two names, pick the monomers M1 and M2, and
+    a panel shows both structures with `predicted_r1`, `predicted_r2` and
+    their natural logarithms.
+  - Molecule page: a sortable table of the molecule (M1) with every partner
+    (M2), with a name filter and a CSV download.
+  - API: `GET /reactivity/molecule/{id}`, `GET /reactivity/pair?m1=&m2=`,
+    `GET /reactivity/export/{id}`, and `GET /features`, which lists the
+    optional features the library has data for.
+  - A library can show its own note under the values with `reactivity_note`
+    in `names.json`.
+
+### Changed
+
+- Frontend: the unused packages `react-scripts` and `serve` are removed, and
+  `immutable` and `minimatch` are pinned to patched versions.
+
 ## v2026.12.1 (2026-12-02)
 
 Replaces v2026.12.0, which was never deployed to production.
