@@ -1,10 +1,18 @@
 # Changelog
 
 Major changes in each release of the Descriptor Libraries framework: the shared
-backend and frontend images that every library runs. Versions are
-`vYEAR.MONTH.PATCH`.
+backend and frontend images that every library runs.
 
-## v2026.12.2 (2026-12-23)
+Versions are `vMAJOR.MINOR.PATCH`: `PATCH` for a fix, `MINOR` for a new feature
+that libraries get without changing anything or can turn on, `MAJOR` for a
+change that needs every library to change its database, its `names.json` or
+its Compose file. Releases up to `v2026.12.2` were named `vYEAR.MONTH.PATCH`
+and keep those names below.
+
+## v1.2.0 (2026-12-23)
+
+Also tagged `v2026.12.2`, on the same commit. The images built from it are
+named `v2026.12.2` and report that name at `/version`.
 
 ### Added
 
