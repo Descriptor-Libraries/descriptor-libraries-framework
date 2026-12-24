@@ -123,8 +123,8 @@ persistent and mounts a shared scratch directory for imports. Key differences:
   the API then reports at `/api/<namespace>/version`:
 
   ```bash
-  docker build -t descriptor-backend:v2026.11.0 \
-    --build-arg VERSION=v2026.11.0 \
+  docker build -t descriptor-backend:v1.3.0 \
+    --build-arg VERSION=v1.3.0 \
     --build-arg GIT_SHA="$(git rev-parse --short HEAD)" \
     --build-arg BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     backend
