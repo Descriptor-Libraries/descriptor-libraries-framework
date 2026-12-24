@@ -21,3 +21,18 @@ jobs:
     - name: Stop the test stack
       if: always()
       run: docker compose -f docker-compose.test.yml down -v
+
+  frontend:
+
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    # The same build as the released image: installs exactly what yarn.lock records, then runs "vite build".
+    - name: Build the frontend
+      run: docker build -t frontend-check -f frontend/Dockerfile .
+
+    # Fails on ESLint errors; warnings are listed in the log.
+    - name: Lint the frontend
+      run: docker run --rm frontend-check yarn -s lint
