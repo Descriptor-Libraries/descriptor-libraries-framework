@@ -1,0 +1,147 @@
+name: Release images
+
+# Builds the backend and frontend images of a release and pushes them to GHCR.
+#
+# On a pushed version tag (vMAJOR.MINOR.PATCH): runs the backend API tests,
+# builds both images once, pushes each as :<tag> and :<tag>-<short sha>, and
+# writes the digests to the run summary.
+#
+# On a pull request that changes this file or a Dockerfile: builds both images
+# and checks the push permission, but pushes nothing.
+
+on:
+  push:
+    tags: [ "v[0-9]+.[0-9]+.[0-9]+" ]
+  pull_request:
+    branches: [ "main" ]
+    paths:
+      - ".github/workflows/release-images.yaml"
+      - "backend/Dockerfile"
+      - "frontend/Dockerfile"
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: release-images-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io/descriptor-libraries
+
+jobs:
+
+  images:
+
+    runs-on: ubuntu-latest
+
+    env:
+      IS_RELEASE: ${{ github.ref_type == 'tag' }}
+      # A pull request from a fork gets a read-only token and cannot be checked for push access.
+      CAN_LOG_IN: ${{ github.ref_type == 'tag' || github.event.pull_request.head.repo.full_name == github.repository }}
+
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    - name: Work out the version details
+      run: |
+        if [ "$IS_RELEASE" = true ]; then V="$GITHUB_REF_NAME"; else V=dev; fi
+        {
+          echo "V=$V"
+          echo "SHA=$(git rev-parse --short=7 HEAD)"
+          echo "NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        } >> "$GITHUB_ENV"
+
+    - name: Check that the tag is on main
+      if: env.IS_RELEASE == 'true'
+      run: |
+        if ! git merge-base --is-ancestor HEAD origin/main; then
+          echo "::error::Tag $V points at $SHA, which is not on main."
+          exit 1
+        fi
+
+    - name: Log in to GHCR
+      if: env.CAN_LOG_IN == 'true'
+      env:
+        TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+    # Opens an upload session in each package and leaves it unused, so nothing is written.
+    - name: Check that this workflow may push to both packages
+      if: env.CAN_LOG_IN == 'true'
+      env:
+        TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        for i in backend frontend; do
+          name=descriptor-libraries/descriptor-$i
+          bearer=$(curl -fsS -u "$GITHUB_ACTOR:$TOKEN" \
+            "https://ghcr.io/token?service=ghcr.io&scope=repository:$name:pull,push" | jq -r .token)
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $bearer" "https://ghcr.io/v2/$name/blobs/uploads/")
+          if [ "$code" != 202 ]; then
+            echo "::error::No push access to ghcr.io/$name (HTTP $code). In the package's settings, under 'Manage Actions access', add this repository with the role Write."
+            exit 1
+          fi
+          echo "ghcr.io/$name: push allowed"
+        done
+
+    # A released image is never replaced: a tag that already has images fails here.
+    - name: Check that the release has no images yet
+      if: env.IS_RELEASE == 'true'
+      run: |
+        for i in backend frontend; do
+          for t in "$V" "$V-$SHA"; do
+            if docker manifest inspect "$REGISTRY/descriptor-$i:$t" > /dev/null 2>&1; then
+              echo "::error::$REGISTRY/descriptor-$i:$t exists already."
+              exit 1
+            fi
+          done
+        done
+
+    - name: Run the backend API tests
+      if: env.IS_RELEASE == 'true'
+      run: docker compose -f docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from tests
+
+    - name: Stop the test stack
+      if: always() && env.IS_RELEASE == 'true'
+      run: docker compose -f docker-compose.test.yml down -v
+
+    # The backend builds from backend/; the frontend uses the repository root as its build context.
+    - name: Build the backend image
+      run: |
+        docker build -t "$REGISTRY/descriptor-backend:$V" -t "$REGISTRY/descriptor-backend:$V-$SHA" \
+          --build-arg VERSION="$V" --build-arg GIT_SHA="$SHA" --build-arg BUILD_DATE="$NOW" backend/
+
+    - name: Build the frontend image
+      run: |
+        docker build -t "$REGISTRY/descriptor-frontend:$V" -t "$REGISTRY/descriptor-frontend:$V-$SHA" \
+          --build-arg VERSION="$V" --build-arg GIT_SHA="$SHA" --build-arg BUILD_DATE="$NOW" -f frontend/Dockerfile .
+
+    - name: Push the images
+      if: env.IS_RELEASE == 'true'
+      run: |
+        for i in backend frontend; do
+          for t in "$V" "$V-$SHA"; do
+            docker push "$REGISTRY/descriptor-$i:$t"
+          done
+        done
+
+    - name: Write the digests to the run summary
+      if: env.IS_RELEASE == 'true'
+      run: |
+        digest() { docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' | jq -r .digest; }
+        B=$(digest "$REGISTRY/descriptor-backend:$V")
+        F=$(digest "$REGISTRY/descriptor-frontend:$V")
+        case "$B$F" in sha256:*sha256:*) ;; *) echo "::error::Could not read the digests."; exit 1 ;; esac
+        {
+          echo "### Release $V, framework commit $SHA, built $NOW"
+          echo
+          echo '```'
+          echo "RELEASE=$V"
+          echo "BACKEND_IMAGE=$REGISTRY/descriptor-backend:$V@$B"
+          echo "FRONTEND_IMAGE=$REGISTRY/descriptor-frontend:$V@$F"
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
